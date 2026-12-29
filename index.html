@@ -169,7 +169,6 @@ form{display:grid;gap:10px}form label{display:grid;gap:3px;font-size:14px;color:
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 </style>
-<style>#foot{display:none}</style>
 </head>
 <body>
 <header class="bar"><div class="brand"><img id="logo" alt="" hidden><h1 id="name">Noh Hung Ku</h1></div><nav id="tabs" aria-label="메뉴"></nav><button class="btn" id="editbtn" hidden>편집</button></header>
@@ -203,6 +202,7 @@ form{display:grid;gap:10px}form label{display:grid;gap:3px;font-size:14px;color:
 <div id="msg" role="status" hidden></div>
 <script type="application/json" id="menudata">[{"id":"show","name":"Ausstellungen","on":true},{"id":"year","name":"Bilder","on":true},{"id":"text","name":"Text","on":true},{"id":"cv","name":"CV","on":true}]</script>
 <script>
+window.GITHUB = {repo: 'nohkyu/NohHungKu', path: 'index.html'};
 window.SHELL = "";
 window.ARCHIVE = {"sample":false,"made":"2026-12-29 14:48","works":[],"exhibitions":[],"views":[],"questions":[],"notices":[]};
 
@@ -221,7 +221,7 @@ const EN = {
   'Keine Ergebnisse': 'No results', 'Noch keine Werke': 'No works yet', 'Noch keine Beiträge': 'No posts yet', 'Noch keine Texte': 'No texts yet', 'Noch kein CV': 'No CV yet', 'Quelle: ': 'Source: ', Schließen: 'Close',
   'Alle gezeigten Werke und Ausstellungen sind fiktive Beispiele.': 'All works and exhibitions shown are fictional examples.',
   'Titel, Material, Ausstellung': 'Title, material, exhibition', 'Suche nach Titel, Material oder Ausstellung': 'Search by title, material or exhibition', Menü: 'Menu', Werkdetails: 'Work details',
-  'Konto wird geprüft …': 'Checking account …', 'Nur das Claude-Konto, mit dem diese Seite erstellt wurde, kann sie bearbeiten.': 'Only the Claude account that created this page can edit it.', 'Mit dem eigenen Claude-Konto anmelden.': 'Sign in with your Claude account.', 'Hierher zurückkehren und die Seite neu laden.': 'Come back here and reload the page.', 'Unten auf der Seite noch einmal „Login“ wählen.': 'Choose “Login” at the bottom of the page again.', 'Bei Claude anmelden': 'Sign in to Claude'
+  'Nur für die Verwaltung dieser Seite.': 'For managing this site only.', 'Konto wird geprüft …': 'Checking account …', 'Nur das Claude-Konto, mit dem diese Seite erstellt wurde, kann sie bearbeiten.': 'Only the Claude account that created this page can edit it.', 'Mit dem eigenen Claude-Konto anmelden.': 'Sign in with your Claude account.', 'Hierher zurückkehren und die Seite neu laden.': 'Come back here and reload the page.', 'Unten auf der Seite noch einmal „Login“ wählen.': 'Choose “Login” at the bottom of the page again.', 'Bei Claude anmelden': 'Sign in to Claude'
 };
 const tr = s => LANG === 'en' && Object.hasOwn(EN, s) ? EN[s] : s;
 const L = (ko, de) => PUBLIC ? tr(de) : ko;
@@ -434,7 +434,7 @@ const draw = () => {
     $('#find').placeholder = tr('Titel, Material, Ausstellung'); $('#find').setAttribute('aria-label', tr('Suche nach Titel, Material oder Ausstellung'));
     $('#tabs').setAttribute('aria-label', tr('Menü')); $('#dlg').setAttribute('aria-label', tr('Werkdetails'));
   }
-  if (PUBLIC) $('#foot').innerHTML = OWNER ? `<span class="mode"><b>관리자 모드</b><button data-a="${act(() => setAdmin(false))}">방문자 모드로 보기</button></span>` : `<button class="link" data-a="${act(() => login())}">Login</button>`;
+  if (PUBLIC) $('#foot').innerHTML = OWNER ? `<span class="mode"><b>관리자 모드</b><button data-a="${act(() => setAdmin(false))}">방문자 모드로 보기</button>${GH ? `<button data-a="${act(() => { ghToken(''); remember(false); location.hash = 'home'; location.reload(); })}">로그아웃</button>` : ''}</span>${GH ? '<span class="sub">저장한 내용은 1~2분 뒤 공개 페이지에 나타나요.</span>' : ''}` : `<button class="link" data-a="${act(() => login())}">Login</button>`;
   else $('#foot').textContent = `${D.made}에 정리했어요. 원본 파일은 바꾸지 않아요.`;
 };
 document.addEventListener('click', e => {
@@ -456,10 +456,12 @@ document.addEventListener('click', e => { const s = e.target.closest('summary');
 // 공개판의 저장 권한은 버튼을 숨기는 것과 별개로 서버가 검사한다.
 let host = null, draft = [], look = {};
 // 고른 그림을 줄인다. 다시 그리면서 위치 정보 등 사진에 딸린 정보도 빠진다.
+// decode()는 탭이 가려져 있으면 끝나지 않을 수 있어 load를 기다린다.
+const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 const shrink = async (file, side, type, max) => {
-  const url = URL.createObjectURL(file), img = new Image();
+  const url = URL.createObjectURL(file);
   try {
-    img.src = url; await img.decode();
+    const img = await loadImg(url);
     let k = Math.min(1, side / Math.max(img.naturalWidth || side, img.naturalHeight || side));
     for (;; k *= .8) {
       const c = document.createElement('canvas'), x = c.getContext('2d');
@@ -496,11 +498,12 @@ const publish = async next => {
   try {
     const s = {title: $('#name').textContent, menu: MENU, look: LOOK, content: CONTENT, ...next};
     const slot = {TITLE: esc(s.title), MENU: JSON.stringify(s.menu).replace(/</g, '\\u003c'), LOOK: esc(JSON.stringify(s.look)), CONTENT: esc(JSON.stringify(s.content))};
-    const page = window.SHELL.replace(/{{(TITLE|MENU|LOOK|CONTENT)}}/g, (_, k) => slot[k]);
+    const page = GH ? ghFill(gh.text, slot) : window.SHELL.replace(/{{(TITLE|MENU|LOOK|CONTENT)}}/g, (_, k) => slot[k]);
     if (new Blob([page]).size > 15.5e6) return '페이지에 담을 수 있는 사진 용량을 넘었어요. 사진을 줄이거나 안 쓰는 글을 지워 주세요.';
-    await host.publish(page);
+    await host.publish(page, slot);
     return '';
   } catch (e) {
+    if (GH && ['token', 'denied'].includes(e?.code)) return ghWhy(e);
     return e?.code === 'conflict' ? '다른 곳에서 먼저 바뀌었어요. 새로고침한 뒤 다시 해 주세요.' : e?.code === 'too_large' ? '사진이 너무 많아 저장하지 못했어요. 사진을 줄여 주세요.' : e?.code === 'rate_limited' ? '너무 자주 저장했어요. 잠시 뒤 다시 눌러 주세요.' : '저장하지 못했어요. 잠시 뒤 다시 해 주세요.';
   } finally { busy = false; }
 };
@@ -552,7 +555,66 @@ const setAdmin = on => {
   OWNER = on && !!host; remember(OWNER); $('#editbtn').hidden = !OWNER; draw();
   say(OWNER ? '관리자 모드예요. 이제 글과 메뉴를 고칠 수 있어요.' : '방문자 모드예요. 다른 사람에게는 이렇게 보여요.');
 };
+// GitHub Pages에 올린 판(window.GITHUB = {repo, path}): 작가가 직접 만든 GitHub 토큰으로 로그인하고, 저장하면 저장소의 파일을 바꾼다.
+// 토큰은 페이지 파일에 넣지 않고 작가의 브라우저에만 둔다. 쓸 권한이 있는지는 GitHub이 검사한다.
+const GH = PUBLIC && window.GITHUB;
+let gh = null;
+const ghToken = (v, keep) => {
+  try {
+    if (v === undefined) return sessionStorage.getItem('gh-token') || localStorage.getItem('gh-token') || '';
+    sessionStorage.removeItem('gh-token'); localStorage.removeItem('gh-token');
+    if (v) (keep ? localStorage : sessionStorage).setItem('gh-token', v);
+  } catch {}
+  return '';
+};
+const ghCall = async (token, path, accept, opt) => {
+  const r = await fetch(`https://api.github.com/repos/${GH.repo}${path}`, {cache: 'no-store', ...opt, headers: {Authorization: `Bearer ${token}`, Accept: accept || 'application/vnd.github+json'}});
+  if (!r.ok) throw {code: r.status === 401 ? 'token' : r.status === 409 || r.status === 422 ? 'conflict' : r.status === 413 ? 'too_large' : r.status === 429 ? 'rate_limited' : r.status === 403 || r.status === 404 ? 'denied' : 'server'};
+  return r;
+};
+const ghFill = (text, slot) => {
+  for (const [re, k] of [[/(<title>)[^<]*(<\/title>)/, 'TITLE'], [/(<h1 id="name">)[^<]*(<\/h1>)/, 'TITLE'], [/( data-look=")[^"]*(")/, 'LOOK'], [/( data-content=")[^"]*(")/, 'CONTENT'], [/(<script type="application\/json" id="menudata">)[^<]*(<\/script>)/, 'MENU']]) {
+    if (!re.test(text)) throw {code: 'server'};
+    text = text.replace(re, (_, a, b) => a + slot[k] + b);
+  }
+  return text;
+};
+const ghConnect = async token => {
+  if (!(await (await ghCall(token, '')).json()).permissions?.push) throw {code: 'denied'};
+  // 공개 주소에는 저장한 내용이 늦게 나타나므로, 늘 저장소의 최신 파일을 불러와 그 위에 고친다.
+  const {sha} = await (await ghCall(token, '/contents/' + GH.path)).json();
+  const text = await (await ghCall(token, '/git/blobs/' + sha, 'application/vnd.github.raw+json')).text();
+  const doc = new DOMParser().parseFromString(text, 'text/html'), l = doc.querySelector('#look');
+  if (!l || !doc.querySelector('#menudata')) throw {code: 'server'};
+  $('#name').textContent = document.title = doc.querySelector('#name').textContent;
+  MENU = fullMenu(JSON.parse(doc.querySelector('#menudata').textContent)); LOOK = cleanLook(JSON.parse(l.dataset.look || 'null'));
+  CONTENT = {posts: [], works: {}, exs: {}, noSample: false, ...JSON.parse(l.dataset.content || 'null')};
+  gh = {token, sha, text}; rebuild();
+  host = {publish: async (_, slot) => {
+    const next = ghFill(gh.text, slot), bytes = new TextEncoder().encode(next); let bin = '';
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    const r = await (await ghCall(gh.token, '/contents/' + GH.path, '', {method: 'PUT', body: JSON.stringify({message: '페이지에서 수정', content: btoa(bin), sha: gh.sha})})).json();
+    gh.sha = r.content.sha; gh.text = next;
+  }};
+  return true;
+};
+const ghWhy = e => ({token: '토큰이 맞지 않거나 기한이 지났어요. 새로 만들어 주세요.', denied: '이 토큰으로는 고칠 수 없어요. 저장소 선택과 Contents 권한(Read and write)을 확인해 주세요.', rate_limited: '잠시 뒤 다시 해 주세요.'})[e?.code] || 'GitHub에 연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.';
+const ghLogin = () => {
+  F = {dirty: false, fields: [], save: async () => {
+    const token = $('#gh-token').value.trim(); if (!token) return formErr('토큰을 붙여 넣어 주세요.');
+    $('#saveform').disabled = true; formErr('확인하고 있어요.');
+    try { await ghConnect(token); } catch (e) { $('#saveform').disabled = false; return formErr(ghWhy(e)); }
+    ghToken(token, $('#gh-keep').checked); F = null; $('#form').close(); setAdmin(true);
+  }};
+  $('#form').innerHTML = `<form id="contentform" novalidate><h2 id="formhead">Login</h2><p style="margin:12px 0">${tr('Nur für die Verwaltung dieser Seite.')}</p>
+   <label for="gh-token">GitHub 토큰</label><input type="password" id="gh-token" autocomplete="off" spellcheck="false">
+   <label class="check"><input type="checkbox" id="gh-keep">이 기기에서 계속 로그인 (내 컴퓨터에서만 켜세요)</label>
+   <p class="sub">토큰이 없으면 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub에서 만들기</a>: 저장소는 ${esc(GH.repo.split('/')[1])}만, 권한은 Contents를 Read and write로 고릅니다.</p>
+   <p id="formerr" class="flag" role="alert"></p><div class="free"><button class="btn main" id="saveform">Login</button><button type="button" class="btn" id="cancelform">${tr('Schließen')}</button></div></form>`;
+  $('#form').showModal();
+};
 const checkOwner = (async () => {
+  if (GH) return ghToken() ? ghConnect(ghToken()) : false;
   if (!PUBLIC || !window.claude?.use) return false;
   const user = await claude.use('user');
   if (!(await user?.isOwner())) return false;
@@ -560,6 +622,7 @@ const checkOwner = (async () => {
   return !!host;
 })().catch(() => false);
 const login = async () => {
+  if (GH) return host || await checkOwner ? setAdmin(true) : ghLogin();
   say(tr('Konto wird geprüft …'));
   if (await Promise.race([checkOwner, new Promise(r => setTimeout(r, 10000, false))])) { setAdmin(true); return $('#main').scrollIntoView(); }
   $('#msg').hidden = true; F = {dirty: false};
@@ -723,7 +786,7 @@ $('#form').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = ''; $('#saveform').disabled = true; let bad = 0;
   for (const [i, f] of files.entries()) {
     formErr(`사진을 준비하고 있어요. (${i + 1}/${files.length})`);
-    try { const preview = await shrink(f, 1600, 'image/jpeg', 480000), m = new Image(); m.src = preview; await m.decode(); if (F.one) F.pics = []; F.pics.push({type: '사진', role: null, preview, w: m.naturalWidth, h: m.naturalHeight, seconds: null, cap: ''}); F.dirty = true; }
+    try { const preview = await shrink(f, 1600, 'image/jpeg', 480000), m = await loadImg(preview); if (F.one) F.pics = []; F.pics.push({type: '사진', role: null, preview, w: m.naturalWidth, h: m.naturalHeight, seconds: null, cap: ''}); F.dirty = true; }
     catch { bad++; }
   }
   formErr(bad ? `사진 ${bad}장을 열지 못했어요. JPG나 PNG 파일로 골라 주세요.` : ''); drawPics(); $('#saveform').disabled = false;
